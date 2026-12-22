@@ -1,0 +1,42 @@
+#!/bin/bash
+#SBATCH -p hpc-bio-mendel
+#SBATCH --chdir=/home/alumno15/Lab5
+#SBATCH -J reduc-par
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=8G
+#SBATCH --time=00:30:00
+#SBATCH --output=salida-reduc-%j.out
+#SBATCH --mail-type=NONE
+
+echo "Trabajo $SLURM_JOB_ID en $(hostname) - $(date)"
+
+module load anaconda/2025.06
+
+NOTEBOOK=reduc-operation-array-par-alumno15.ipynb
+VALUE=${VALUE:-100000000}
+
+export NUMBA_NUM_THREADS=$SLURM_CPUS_PER_TASK
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+
+for NCORES in 1 2 4 8
+do
+    echo
+    echo "=== $NOTEBOOK  value = $VALUE  ncores = $NCORES ==="
+    time ipython $NOTEBOOK $VALUE $NCORES
+done
+
+echo
+echo "================ RESUMEN (tiempos en segundos) ================"
+grep -h "^RESUMEN;" salida-reduc-$SLURM_JOB_ID.out | awk -F';' '
+  BEGIN { printf "%-7s %-9s %-10s %-10s %-10s %-10s\n", "ncores","Original","numpy.sum","Numba sec","Pool","prange" }
+  { printf "%-7s %-9s %-10s %-10s %-10s %-10s\n", $3,$4,$5,$6,$7,$8; if ($3==1) seq=$6; t[$3]=$0 }
+  END { print ""; print "Speedup respecto a Numba secuencial con 1 núcleo:";
+        printf "%-7s %-10s %-10s\n", "ncores","Pool","prange";
+        k = split("1 2 4 8", lista, " ");
+        for (i = 1; i <= k; i++) { n = lista[i]; if (!(n in t)) continue;
+          split(t[n], c, ";"); printf "%-7s %-10.2f %-10.2f\n", n, seq/c[7], seq/c[8] } }'
+
+module unload anaconda/2025.06
+echo "Fin: $(date)"
